@@ -185,7 +185,7 @@ public sealed class LegacyPrototype : MonoBehaviour
     static T[] FindMany<T>() where T : UnityEngine.Object
     {
 #if UNITY_6000_0_OR_NEWER
-        return FindObjectsByType<T>(FindObjectsInactive.Exclude);
+        return FindObjectsByType<T>(FindObjectsSortMode.None);
 #else
         return FindObjectsOfType<T>();
 #endif
