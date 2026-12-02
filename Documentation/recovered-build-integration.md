@@ -27,3 +27,7 @@ Foi criado no projeto Unity Cloud `Cracker2022` um alvo separado, `Stumble Legac
 A build não foi iniciada. O painel indicou máquina Windows Micro (8 vCPU, 16 GB RAM) a US$ 0,02/minuto. É necessário definir/confirmar o limite de gasto antes de iniciar a execução. Nenhum artefato novo ou resultado de build foi produzido neste passo.
 
 O código e a integração recuperada já estão na branch pública `main`; o alvo novo aponta para essa branch. Assets proprietários da exportação AssetRipper continuam fora do repositório.
+
+### Execução #1 (2026-12-01)
+
+A tentativa da build Windows 64-bit foi aceita no alvo `Stumble Legacy Windows 64-bit`, usando Unity 6000.3.29f1 e Windows Micro (8 vCPU, 16 GB). O job permanece em `Sent to Builder` / `Waiting for commit ID`; `Last commit` está vazio, não há log de build nem tempo faturável exibido ainda. O painel de Source control mostra GitHub selecionado, mas o campo Personal Access Token vazio e o repositório desabilitado até autorizar a conexão. Isso explica por que o job ainda não obteve o commit e requer autorização manual do usuário no painel do UBA.
