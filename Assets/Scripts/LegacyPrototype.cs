@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
+using UnityEngine.SceneManagement;
 
 public sealed class LegacyPrototype : MonoBehaviour
 {
-    const float FinishZ = 75f;
-    readonly List<Runner> runners = new();
+    const string MenuScene = "menu";
+    static readonly string[] MapScenes = { "level1_whirly", "level8_honey", "level3_ice", "level5_pivot", "level14_slide" };
+    static readonly string[] MapNames = { "Pista Giratória", "Montanha do Mel", "Pista de Gelo", "Plataformas Giratórias", "Escorregador" };
+    readonly List<Runner> runners = new List<Runner>();
     GameObject player;
     Camera followCamera;
     bool running;
@@ -28,6 +31,10 @@ public sealed class LegacyPrototype : MonoBehaviour
     string customRoomCode = "";
     string customRoomStatus = "Servidor local não conectado.";
     bool localRoomStarted;
+    int selectedMap;
+    float finishZ;
+    bool hasFinishLine;
+    Texture2D brandLogo;
     string updateMessage = "";
     string status = "";
 
@@ -38,15 +45,33 @@ public sealed class LegacyPrototype : MonoBehaviour
 
     sealed class Runner { public GameObject body; public bool bot; public bool done; }
 
-    void Start() => ShowMenu();
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void EnsureRuntime()
+    {
+        var runtime = FindOne<LegacyPrototype>();
+        if (runtime == null)
+        {
+            var host = new GameObject("Stumble Legacy Offline Runtime");
+            runtime = host.AddComponent<LegacyPrototype>();
+        }
+        DontDestroyOnLoad(runtime.gameObject);
+        DisableRecoveredBehaviours();
+    }
+
+    void Start()
+    {
+        brandLogo = Resources.Load<Texture2D>("StumbleLegacy/BrandLogo");
+        ShowMenu();
+    }
 
     void ShowMenu()
     {
+        if (SceneManager.GetActiveScene().name != MenuScene && Application.CanStreamedLevelBeLoaded(MenuScene))
+            SceneManager.LoadScene(MenuScene);
+        followCamera = null;
         foreach (var r in runners) if (r.body) Destroy(r.body);
         runners.Clear();
         running = false;
-        foreach (var go in FindObjectsOfType<GameObject>())
-            if (go.name.StartsWith("Course ") || go.name.StartsWith("Hazard ")) Destroy(go);
         showTournaments = false;
         showCustomGames = false;
         showRankings = false;
@@ -58,36 +83,140 @@ public sealed class LegacyPrototype : MonoBehaviour
 
     void Begin()
     {
-        status = "RUN TO THE FINISH  •  QUALIFY BEFORE THE BOTS";
-        BuildCourse();
-        player = MakeRunner("You", new Vector3(0, 0.8f, 0), new Color(1f, .42f, .08f));
+        if (!Resources.Load<GameObject>("StumbleLegacy/PlayerTile"))
+        {
+            status = "Importe o prefab PlayerTile da exportação AssetRipper para iniciar a fase recuperada.";
+            return;
+        }
+        if (!Application.CanStreamedLevelBeLoaded(MapScenes[selectedMap]))
+        {
+            status = "A cena AssetRipper não está no Build Settings: " + MapScenes[selectedMap];
+            return;
+        }
+        StartCoroutine(LoadRecoveredMap());
+    }
+
+    IEnumerator LoadRecoveredMap()
+    {
+        status = "Carregando a fase recuperada...";
+        foreach (var runner in runners) if (runner.body) Destroy(runner.body);
+        runners.Clear();
+        running = false;
+        var load = SceneManager.LoadSceneAsync(MapScenes[selectedMap], LoadSceneMode.Single);
+        if (load == null) { status = "Não foi possível carregar a fase."; yield break; }
+        yield return load;
+
+        DisableRecoveredBehaviours();
+        Bounds course = GetCourseBounds();
+        Vector3 start = new Vector3(course.center.x, Mathf.Max(course.min.y + 2f, 1f), course.min.z + 2f);
+        finishZ = course.max.z - 2f;
+        hasFinishLine = finishZ > start.z + 5f;
+
+        player = MakeRunner("Jogador", start);
+        if (!player) { status = "Não foi possível instanciar o modelo recuperado do personagem."; yield break; }
         runners.Add(new Runner { body = player });
-        for (int i = 0; i < 7; i++) runners.Add(new Runner { body = MakeRunner("Bot", new Vector3((i % 4 - 1.5f) * 1.25f, .8f, -2 - i / 4 * 1.2f), Color.HSVToRGB(i / 8f, .8f, 1)), bot = true });
-        var cam = new GameObject("Follow Camera"); followCamera = cam.AddComponent<Camera>();
-        followCamera.transform.position = new Vector3(0, 7, -9); followCamera.transform.rotation = Quaternion.Euler(25, 0, 0); followCamera.backgroundColor = new Color(.16f,.28f,.45f); followCamera.clearFlags = CameraClearFlags.SolidColor;
-        cam.AddComponent<AudioListener>();
-        var light = new GameObject("Sun").AddComponent<Light>(); light.type = LightType.Directional; light.intensity = 1.3f; light.transform.rotation = Quaternion.Euler(45,-35,0);
+        int playerCount = showCustomGames ? customPlayerCount : 16;
+        int botCount = Mathf.Clamp(playerCount - 1, 1, 31);
+        for (int i = 0; i < botCount; i++)
+        {
+            Vector3 spawn = start + new Vector3(((i % 8) - 3.5f) * 1.05f, 0, -1.4f - (i / 8) * 1.2f);
+            runners.Add(new Runner { body = MakeRunner("Bot " + (i + 1), spawn), bot = true });
+        }
+
+        Camera[] sceneCameras = FindMany<Camera>();
+        foreach (var sceneCamera in sceneCameras) sceneCamera.enabled = false;
+        var cameraObject = new GameObject("Stumble Legacy Follow Camera");
+        followCamera = cameraObject.AddComponent<Camera>();
+        followCamera.backgroundColor = new Color(.16f, .28f, .45f);
+        followCamera.clearFlags = CameraClearFlags.Skybox;
+        cameraObject.AddComponent<AudioListener>();
         running = true;
+        status = "CORRA ATÉ O FIM DA FASE  •  ESC PARA VOLTAR";
     }
 
-    void BuildCourse()
+    static void DisableRecoveredBehaviours()
     {
-        Box("Course Floor", new Vector3(0,-.35f,38), new Vector3(9,.5f,82), new Color(1,.68f,.12f));
-        Box("Course Left", new Vector3(-4.8f,.2f,38), new Vector3(.5f,1,82), Color.white);
-        Box("Course Right", new Vector3(4.8f,.2f,38), new Vector3(.5f,1,82), Color.white);
-        for (int i=0;i<5;i++) { float z=12+i*12; var h=Box("Hazard Spinner",new Vector3(0,.8f,z),new Vector3(7,.35f,.5f),new Color(.9f,.18f,.12f)); h.AddComponent<Spinner>(); }
-        Box("Course Finish",new Vector3(0,.1f,FinishZ),new Vector3(9,.2f,1),new Color(.2f,.9f,.45f));
+        foreach (var behaviour in Resources.FindObjectsOfTypeAll<MonoBehaviour>())
+            if (behaviour && behaviour.gameObject.scene.IsValid() && !(behaviour is LegacyPrototype)) behaviour.enabled = false;
     }
 
-    GameObject MakeRunner(string label, Vector3 p, Color c)
+    static Bounds GetCourseBounds()
     {
-        var g=GameObject.CreatePrimitive(PrimitiveType.Capsule); g.name=label; g.transform.position=p; g.GetComponent<Renderer>().material.color=c;
-        var rb=g.AddComponent<Rigidbody>(); rb.constraints=RigidbodyConstraints.FreezeRotation; rb.interpolation=RigidbodyInterpolation.Interpolate;
-        return g;
+        Renderer[] renderers = FindMany<Renderer>();
+        if (renderers.Length == 0) return new Bounds(Vector3.zero, new Vector3(10, 4, 80));
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+        return bounds;
     }
 
-    GameObject Box(string n, Vector3 p, Vector3 s, Color c)
-    { var g=GameObject.CreatePrimitive(PrimitiveType.Cube);g.name=n;g.transform.position=p;g.transform.localScale=s;g.GetComponent<Renderer>().material.color=c;return g; }
+    GameObject MakeRunner(string label, Vector3 position)
+    {
+        var prefab = Resources.Load<GameObject>("StumbleLegacy/PlayerTile");
+        GameObject body = null;
+        if (prefab)
+        {
+            var container = Instantiate(prefab);
+            var model = container.transform.Find("MenuCharacter/StumbleGuys_PlayerNEW");
+            if (model) { body = Instantiate(model.gameObject); body.transform.localScale = Vector3.one; }
+            Destroy(container);
+        }
+        if (!body) return null;
+        body.name = label;
+        body.transform.position = position;
+        foreach (var behaviour in body.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;
+        var collider = body.GetComponent<Collider>();
+        if (!collider) { var capsule = body.AddComponent<CapsuleCollider>(); capsule.height = 1.6f; capsule.radius = .42f; capsule.center = Vector3.up * .8f; }
+        var rb = body.GetComponent<Rigidbody>();
+        if (!rb) rb = body.AddComponent<Rigidbody>();
+        rb.constraints = RigidbodyConstraints.FreezeRotation;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        return body;
+    }
+
+    static T FindOne<T>() where T : UnityEngine.Object
+    {
+#if UNITY_6000_0_OR_NEWER
+        return FindAnyObjectByType<T>();
+#else
+        return FindObjectOfType<T>();
+#endif
+    }
+
+    static T[] FindMany<T>() where T : UnityEngine.Object
+    {
+#if UNITY_6000_0_OR_NEWER
+        return FindObjectsByType<T>(FindObjectsInactive.Exclude);
+#else
+        return FindObjectsOfType<T>();
+#endif
+    }
+
+    static Vector3 GetVelocity(Rigidbody body)
+    {
+#if UNITY_6000_0_OR_NEWER
+        return body.linearVelocity;
+#else
+        return body.velocity;
+#endif
+    }
+
+    static void SetVelocity(Rigidbody body, Vector3 velocity)
+    {
+#if UNITY_6000_0_OR_NEWER
+        body.linearVelocity = velocity;
+#else
+        body.velocity = velocity;
+#endif
+    }
+
+    static bool RequestFailed(UnityWebRequest request)
+    {
+#if UNITY_2020_2_OR_NEWER
+        return request.result != UnityWebRequest.Result.Success;
+#else
+        return request.isNetworkError || request.isHttpError;
+#endif
+    }
 
     void Update()
     {
@@ -95,12 +224,12 @@ public sealed class LegacyPrototype : MonoBehaviour
         var rb=player.GetComponent<Rigidbody>();
         Vector3 input=new Vector3(Input.GetAxisRaw("Horizontal"),0,Input.GetAxisRaw("Vertical")).normalized;
         rb.AddForce(new Vector3(input.x*22,0,input.z*22),ForceMode.Acceleration);
-        Vector3 v=rb.velocity; Vector3 planar=new Vector3(v.x,0,v.z); if(planar.magnitude>7) { planar=planar.normalized*7; rb.velocity=new Vector3(planar.x,v.y,planar.z); }
+        Vector3 v=GetVelocity(rb); Vector3 planar=new Vector3(v.x,0,v.z); if(planar.magnitude>7) { planar=planar.normalized*7; SetVelocity(rb,new Vector3(planar.x,v.y,planar.z)); }
         if(Input.GetKeyDown(KeyCode.Space) && Physics.Raycast(player.transform.position,Vector3.down,1.08f)) rb.AddForce(Vector3.up*6,ForceMode.Impulse);
-        foreach(var r in runners) if(r.bot && !r.done) { var b=r.body.GetComponent<Rigidbody>(); b.AddForce(Vector3.forward*(10+Mathf.Sin(Time.time+r.body.GetInstanceID())*3),ForceMode.Acceleration); if(b.velocity.z>4) b.velocity=new Vector3(b.velocity.x,b.velocity.y,4); }
+        foreach(var r in runners) if(r.bot && !r.done) { var b=r.body.GetComponent<Rigidbody>(); b.AddForce(Vector3.forward*(10+Mathf.Sin(Time.time+r.body.transform.position.x)*3),ForceMode.Acceleration); Vector3 botVelocity=GetVelocity(b); if(botVelocity.z>4) SetVelocity(b,new Vector3(botVelocity.x,botVelocity.y,4)); }
         followCamera.transform.position=Vector3.Lerp(followCamera.transform.position,player.transform.position+new Vector3(0,7,-9),Time.deltaTime*4);
         followCamera.transform.LookAt(player.transform.position+Vector3.up);
-        foreach(var r in runners) if(!r.done && r.body.transform.position.z>=FinishZ) { r.done=true; if(!r.bot) status="QUALIFIED!  •  ESC TO MENU"; }
+        foreach(var r in runners) if(!r.done && hasFinishLine && r.body.transform.position.z>=finishZ) { r.done=true; if(!r.bot) { status="CLASSIFICADO!  •  ESC PARA VOLTAR"; running=false; } }
         if(player.transform.position.y < -5) { status="ELIMINATED  •  ESC TO MENU"; running=false; }
     }
 
@@ -133,8 +262,9 @@ public sealed class LegacyPrototype : MonoBehaviour
         GUI.color = new Color(.055f,.09f,.16f,.96f);
         GUI.Box(new Rect(left, 22 * scale, panelW, Screen.height - 44 * scale), GUIContent.none);
         GUI.color = Color.white;
-        GUI.Label(new Rect(left + 20, 35 * scale, panelW - 40, 55 * scale), "STUMBLE LEGACY", title);
-        GUI.Label(new Rect(left + 20, 88 * scale, panelW - 40, 28 * scale), "0.1.0 ALPHA     •     CORRIDAS, DESAFIOS E TORNEIOS", subtitle);
+        if (brandLogo) GUI.DrawTexture(new Rect(left + (panelW - 78 * scale) * .5f, 24 * scale, 78 * scale, 78 * scale), brandLogo, ScaleMode.ScaleToFit, true);
+        else GUI.Label(new Rect(left + 20, 35 * scale, panelW - 40, 55 * scale), "STUMBLE LEGACY", title);
+        GUI.Label(new Rect(left + 20, 100 * scale, panelW - 40, 24 * scale), "0.1.0 ALPHA     •     CORRIDAS, DESAFIOS E TORNEIOS", subtitle);
 
         float navY = 130 * scale;
         float navW = (panelW - 100) / 5f;
@@ -174,6 +304,10 @@ public sealed class LegacyPrototype : MonoBehaviour
                 GUI.Label(new Rect(left + 38, navY + 526 * scale, panelW - 76, 40 * scale), "CÓDIGO  " + customRoomCode + "   •   " + customRoomStatus, body);
                 if (!localRoomStarted && GUI.Button(new Rect(left + 38, navY + 570 * scale, panelW - 76, 44 * scale), "INICIAR SIMULAÇÃO", button)) StartCoroutine(StartLocalBotRace());
             }
+            GUI.Label(new Rect(left + 38, navY + 624 * scale, panelW - 76, 32 * scale), "FASE RECUPERADA", section);
+            if (GUI.Button(new Rect(left + 38, navY + 660 * scale, 58 * scale, 40 * scale), "−", button)) selectedMap = (selectedMap + MapNames.Length - 1) % MapNames.Length;
+            GUI.Label(new Rect(left + 108 * scale, navY + 660 * scale, 240 * scale, 40 * scale), MapNames[selectedMap], new GUIStyle(body) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold });
+            if (GUI.Button(new Rect(left + 356 * scale, navY + 660 * scale, 58 * scale, 40 * scale), "+", button)) selectedMap = (selectedMap + 1) % MapNames.Length;
         }
         else if (showRankings)
         {
@@ -213,7 +347,8 @@ public sealed class LegacyPrototype : MonoBehaviour
         {
             GUI.Label(new Rect(left + 38, navY + 72 * scale, panelW - 76, 42 * scale), "Pronto para a próxima corrida?", section);
             GUI.Label(new Rect(left + 38, navY + 118 * scale, panelW - 76, 68 * scale), "Entre numa partida offline contra bots ou confira os torneios da comunidade.", body);
-            if (GUI.Button(new Rect(left + 38, navY + 196 * scale, panelW - 76, 54 * scale), "COMEÇAR CORRIDA OFFLINE", button)) Begin();
+            GUI.Label(new Rect(left + 38, navY + 178 * scale, panelW - 76, 32 * scale), "FASE  •  " + MapNames[selectedMap], new GUIStyle(body) { fontStyle = FontStyle.Bold });
+            if (GUI.Button(new Rect(left + 38, navY + 216 * scale, panelW - 76, 54 * scale), "COMEÇAR CORRIDA OFFLINE", button)) Begin();
             GUI.Label(new Rect(left + 38, navY + 270 * scale, panelW - 76, 45 * scale), "TORNEIOS DA COMUNIDADE", section);
             GUI.Label(new Rect(left + 38, navY + 314 * scale, panelW - 76, 58 * scale), "Eventos casuais e competitivos, com horários, mapas e recompensas. Abra a aba Torneios para ver a programação.", body);
             if (GUI.Button(new Rect(left + 38, navY + 382 * scale, panelW - 76, 48 * scale), "VER TORNEIOS", button)) showTournaments = true;
@@ -267,7 +402,7 @@ public sealed class LegacyPrototype : MonoBehaviour
     IEnumerator CreateLocalBotRoom()
     {
         customRoomStatus = "Conectando ao simulador...";
-        var payload = JsonUtility.ToJson(new LocalRoomRequest { max_players = customPlayerCount, rounds = customRounds, fill_bots = customFillBots, map = tournamentMaps[0] });
+        var payload = JsonUtility.ToJson(new LocalRoomRequest { max_players = customPlayerCount, rounds = customRounds, fill_bots = customFillBots, map = MapNames[selectedMap] });
         using (var request = new UnityWebRequest("http://127.0.0.1:8765/rooms", "POST"))
         {
             byte[] body = Encoding.UTF8.GetBytes(payload);
@@ -275,7 +410,7 @@ public sealed class LegacyPrototype : MonoBehaviour
             request.downloadHandler = new DownloadHandlerBuffer();
             request.SetRequestHeader("Content-Type", "application/json");
             yield return request.SendWebRequest();
-            if (request.result != UnityWebRequest.Result.Success)
+            if (RequestFailed(request))
             {
                 customRoomStatus = "Inicie tools/local_bot_server.py";
                 updateMessage = request.error;
@@ -293,13 +428,14 @@ public sealed class LegacyPrototype : MonoBehaviour
         using (var request = UnityWebRequest.Post("http://127.0.0.1:8765/rooms/" + customRoomCode + "/start", "{}", "application/json"))
         {
             yield return request.SendWebRequest();
-            if (request.result != UnityWebRequest.Result.Success)
+            if (RequestFailed(request))
             {
                 customRoomStatus = "Falha ao iniciar: " + request.error;
                 yield break;
             }
         }
         localRoomStarted = true;
+        Begin();
         yield return StartCoroutine(PollLocalBotRace());
     }
 
@@ -310,7 +446,7 @@ public sealed class LegacyPrototype : MonoBehaviour
             using (var request = UnityWebRequest.Get("http://127.0.0.1:8765/rooms/" + customRoomCode))
             {
                 yield return request.SendWebRequest();
-                if (request.result != UnityWebRequest.Result.Success)
+                if (RequestFailed(request))
                 {
                     customRoomStatus = "Conexão local perdida";
                     localRoomStarted = false;

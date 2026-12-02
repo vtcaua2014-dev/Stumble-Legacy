@@ -1,0 +1,15 @@
+# Integração da exportação recuperada
+
+O protótipo com pista geométrica foi substituído por uma camada offline que carrega as cenas de fase do projeto AssetRipper. A implementação atual está em `Assets/Scripts/LegacyPrototype.cs`.
+
+## Arquivos locais necessários
+
+O código procura o prefab local do personagem em `Assets/Resources/StumbleLegacy/PlayerTile.prefab` e a logo em `Assets/Resources/StumbleLegacy/BrandLogo.png`. As cenas de fase são as cenas `level*.unity` da exportação e precisam estar no Build Settings. Esses arquivos recuperados não são distribuídos por este repositório público.
+
+Preserve a exportação original. Integre e teste somente em uma cópia de trabalho. O código novo usa as fases recuperadas, desativa comportamentos serializados da cena para a camada offline e não se conecta aos serviços oficiais. A simulação de partida, bots, torneios, ranking e autorização continua local/demonstrativa; o painel não concede permissão administrativa só com o ID.
+
+## Compatibilidade e limites
+
+O código mantém caminhos de API para Unity 2019.4 e Unity 6. A validação do projeto completo depende das DLLs, shaders, referências e cenas presentes na cópia local AssetRipper. A exportação recupera assets e metadados, mas não o código-fonte original IL2CPP.
+
+Não envie assets proprietários recuperados ao GitHub público sem autorização de redistribuição. Este repositório contém somente código independente e arquivos fornecidos para o projeto.
