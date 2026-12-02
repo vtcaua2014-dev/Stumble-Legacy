@@ -31,3 +31,11 @@ O código e a integração recuperada já estão na branch pública `main`; o al
 ### Execução #1 (2026-12-01)
 
 A tentativa da build Windows 64-bit foi aceita no alvo `Stumble Legacy Windows 64-bit`, usando Unity 6000.3.29f1 e Windows Micro (8 vCPU, 16 GB). O job permanece em `Sent to Builder` / `Waiting for commit ID`; `Last commit` está vazio, não há log de build nem tempo faturável exibido ainda. O painel de Source control mostra GitHub selecionado, mas o campo Personal Access Token vazio e o repositório desabilitado até autorizar a conexão. Isso explica por que o job ainda não obteve o commit e requer autorização manual do usuário no painel do UBA.
+
+### Diagnóstico e correção da build #1
+
+O job concluiu com falha na compilação C# no Unity 6000.3.29f1. Erro exato: `Assets\Scripts\LegacyPrototype.cs(188,37): error CS1503: Argument 1: cannot convert from 'UnityEngine.FindObjectsInactive' to 'UnityEngine.FindObjectsSortMode'`. A chamada usava uma sobrecarga incompatível com a API dessa versão.
+
+A chamada em `FindMany<T>()` foi alterada para `FindObjectsByType<T>(FindObjectsSortMode.None)` no commit `300f3fe1756d27602e058c23924dbe2050c55605`. A compilação local no Unity 6000.6.7f1 concluiu com `Tundra build success`; registrou avisos de obsolescência dessa sobrecarga na versão 6000.6. A verificação final é uma nova build no UBA, configurado para Unity 6000.3.29f1.
+
+A build #1 não gerou executável: encerrou após o erro de compilação. O log registra 2m03s de tempo faturável em Windows Micro e nenhum tamanho de artefato.
