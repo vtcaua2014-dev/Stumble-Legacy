@@ -18,3 +18,12 @@ Não envie assets proprietários recuperados ao GitHub público sem autorizaçã
 
 O projeto recuperado importou no Unity 6.6.7f1 e o batch mode compilou os scripts sem erro no ciclo final. A build Windows local foi tentada duas vezes, mas não gerou EXE: o Unity Editor encerrou com crash nativo durante o processamento de shaders (`UnityShaderCompiler`). A execução em modo gráfico ainda precisa ser validada, assim como o fluxo visual/jogável. Não use o sucesso de compilação de scripts como confirmação de que o jogo está funcional.
 
+## Unity Build Automation — 2026-12-01
+
+O alvo anterior `Default Windows desktop 64-bit` permanecia associado a ferramentas de build removidas pela Unity. O painel mostra o aviso para atualizar a versão e reativar o alvo; sua janela de build apresentou controles indisponíveis.
+
+Foi criado no projeto Unity Cloud `Cracker2022` um alvo separado, `Stumble Legacy Windows 64-bit`, para Windows 64-bit, branch `main`, com Unity em auto-detecção e a opção de usar a versão mais próxima habilitada (a revisão indicou `Always Use Latest 6000.x`). O alvo antigo foi mantido intacto. A página de edição do alvo novo também exibiu “This platform is not supported”, embora sua janela de build listasse as opções de branch e Build habilitadas.
+
+A build não foi iniciada. O painel indicou máquina Windows Micro (8 vCPU, 16 GB RAM) a US$ 0,02/minuto. É necessário definir/confirmar o limite de gasto antes de iniciar a execução. Nenhum artefato novo ou resultado de build foi produzido neste passo.
+
+O código e a integração recuperada já estão na branch pública `main`; o alvo novo aponta para essa branch. Assets proprietários da exportação AssetRipper continuam fora do repositório.
