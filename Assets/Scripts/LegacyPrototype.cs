@@ -504,3 +504,4 @@ public sealed class Spinner : MonoBehaviour
 {
     void FixedUpdate() => transform.Rotate(0, 0, 65 * Time.fixedDeltaTime);
 }
+
