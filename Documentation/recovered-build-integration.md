@@ -13,3 +13,8 @@ Preserve a exportação original. Integre e teste somente em uma cópia de traba
 O código mantém caminhos de API para Unity 2019.4 e Unity 6. A validação do projeto completo depende das DLLs, shaders, referências e cenas presentes na cópia local AssetRipper. A exportação recupera assets e metadados, mas não o código-fonte original IL2CPP.
 
 Não envie assets proprietários recuperados ao GitHub público sem autorização de redistribuição. Este repositório contém somente código independente e arquivos fornecidos para o projeto.
+
+## Verificação
+
+O projeto recuperado importou no Unity 6.6.7f1 e o batch mode compilou os scripts sem erro no ciclo final. A build Windows local foi tentada duas vezes, mas não gerou EXE: o Unity Editor encerrou com crash nativo durante o processamento de shaders (`UnityShaderCompiler`). A execução em modo gráfico ainda precisa ser validada, assim como o fluxo visual/jogável. Não use o sucesso de compilação de scripts como confirmação de que o jogo está funcional.
+
